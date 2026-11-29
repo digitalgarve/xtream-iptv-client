@@ -135,7 +135,7 @@ export function createDetailPage(ctx, params) {
   async function chooseStream() {
     const value = await ctx.dialogs.choose({
       title: t('detail.version'),
-      options: versions().map((m) => ({ label: streamLabel(m, names), value: m.id })),
+      options: versions().map((m) => ({ label: streamLabel(m, names, categoryNames), value: m.id })),
       selected: selectedMember.id,
     });
     if (value === null || destroyed) return;
@@ -566,7 +566,7 @@ export function createDetailPage(ctx, params) {
     // Version dropdown, right under the subtitle and before the plot.
     clear(versionEl);
     if ((entry.type === 'movie' || entry.isGroup || liveGroup) && versions().length > 1) {
-      const select = createSelectField({ id: 'detailVersion', label: '', text: `${streamLabel(selectedMember, names)} (${versions().length})`, onOpen: chooseStream });
+      const select = createSelectField({ id: 'detailVersion', label: '', text: `${streamLabel(selectedMember, names, categoryNames)} (${versions().length})`, onOpen: chooseStream });
       versionEl.appendChild(select.el);
       next.push({ id: 'detailVersion', zone: select.zone });
     }

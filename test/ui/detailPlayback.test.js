@@ -67,3 +67,30 @@ test.each([[true, false], [false, false], [true, true]])('live alternatives: gro
     expect(ctx.router.push).toHaveBeenCalledWith('player', expect.objectContaining({ entryKey: alternatives ? group.key : channel.key, playlist: [{ id: alternatives ? 1 : 2, ext: '', title: '' }] }));
   } finally { page.destroy(); }
 });
+
+test('movie versions show their categories in the field and choices and play the selected stream', async () => {
+  getEntry.mockResolvedValue({ key: 'movie:1', type: 'movie', name: 'Movie', defaultId: 1, members: [{ id: 1, ext: 'mkv', categoryId: 'cinema' }, { id: 2, ext: 'mkv', categoryId: 'netflix' }], categoryIds: ['cinema', 'netflix'] });
+  listCategories.mockResolvedValue([{ id: 'cinema', name: '| DE | KINO' }, { id: 'netflix', name: '| MULTI / LINGO | NETFLIX' }]);
+  readAudioTracks.mockImplementation(() => new Promise(() => {}));
+  const ctx = {
+    active: { get: async () => ({ provider: { id: 'p' }, db: {}, client: { streamUrl: () => 'movie.mkv' } }) },
+    details: { vod: async () => ({}) },
+    favorites: { has: async () => false },
+    watch: { get: async () => null },
+    focus: new FocusManager(),
+    dialogs: { choose: jest.fn(async () => 2) },
+    router: { push: jest.fn() },
+  };
+  const page = createDetailPage(ctx, { entryKey: 'movie:1' });
+  page.mount();
+  await flush();
+  try {
+    expect(page.el.querySelector('.select-value').textContent).toBe('| DE | KINO · mkv (2)');
+    ctx.focus.zones.get('detailVersion').onActivate(0);
+    await flush();
+    expect(ctx.dialogs.choose).toHaveBeenCalledWith(expect.objectContaining({ selected: 1, options: [{ label: '| DE | KINO · mkv', value: 1 }, { label: '| MULTI / LINGO | NETFLIX · mkv', value: 2 }] }));
+    expect(page.el.querySelector('.select-value').textContent).toBe('| MULTI / LINGO | NETFLIX · mkv (2)');
+    ctx.focus.zones.get('detailActions').onActivate(0);
+    expect(ctx.router.push).toHaveBeenCalledWith('player', expect.objectContaining({ playlist: [{ id: 2, ext: 'mkv', title: '' }] }));
+  } finally { page.destroy(); }
+});

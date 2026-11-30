@@ -1,25 +1,25 @@
 {
-  "version": "2.1.11",
-  "date": "2026-11-30T10:45:31.460Z",
+  "version": "2.1.12",
+  "date": "2026-11-30T18:36:50.970Z",
   "platforms": {
     "tizen": {
-      "base": "bundles/2.1.11/tizen/",
+      "base": "bundles/2.1.12/tizen/",
       "minShell": "0.0.0"
     },
     "tizen_youtube": {
-      "base": "bundles/2.1.11/tizen_youtube/",
+      "base": "bundles/2.1.12/tizen_youtube/",
       "minShell": "0.0.0"
     },
     "webos": {
-      "base": "bundles/2.1.11/webos/",
+      "base": "bundles/2.1.12/webos/",
       "minShell": "0.0.0"
     },
     "android": {
-      "base": "bundles/2.1.11/android/",
+      "base": "bundles/2.1.12/android/",
       "minShell": "0.0.0"
     },
     "desktop": {
-      "base": "bundles/2.1.11/desktop/",
+      "base": "bundles/2.1.12/desktop/",
       "minShell": "0.0.0"
     }
   }

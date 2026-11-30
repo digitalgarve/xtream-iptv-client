@@ -130,3 +130,27 @@ test('a failed first upload retains local removal intent across restart', async 
   expect(remote.has('movie:t1')).toBe(false);
   expect(await keys()).toEqual(['movie:t2', 'series:t3']);
 });
+
+test('unmatched titles stay local without blocking other titles or repeated syncs', async () => {
+  const { sync, db, favorites, keys, trakt, remote } = await setup();
+  await favorites.toggle('p', 'movie:t9', 'movie');
+  await favorites.toggle('p', 'movie:t4', 'movie');
+  trakt.updateWatchlist.mockImplementation(async (items, remove) => {
+    items.filter((key) => key !== 'movie:t9').forEach((key) => remove ? remote.delete(key) : remote.add(key));
+    return items.filter((key) => key === 'movie:t9');
+  });
+  await sync.setEnabled(true);
+  expect(await keys()).toEqual(['movie:t2', 'movie:t4', 'movie:t9', 'series:t3']);
+  expect(remote.has('movie:t4')).toBe(true);
+  remote.delete('movie:t2');
+  remote.add('movie:t5');
+  trakt.updateWatchlist.mockClear();
+  const restarted = createTraktFavorites({ db, trakt, favorites });
+  await restarted.sync();
+  expect(await keys()).toEqual(['movie:t4', 'movie:t5', 'movie:t9', 'series:t3']);
+  expect(trakt.updateWatchlist).not.toHaveBeenCalled();
+  await favorites.toggle('p', 'movie:t9', 'movie');
+  await restarted.sync();
+  expect(await keys()).not.toContain('movie:t9');
+  expect((await kvGet(db, 'trakt.favoritesSync')).unmatched).toEqual([]);
+});

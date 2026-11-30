@@ -18,6 +18,7 @@ export function createTraktFavorites({ db, trakt, favorites, onUpdated = () => {
     const items = await trakt.watchlist();
     if (!items) throw new Error('Trakt watchlist unavailable');
     const remote = new Set(items.map(({ type, id }) => `${type}:t${id}`));
+    const unmatched = new Set((state.unmatched || []).filter((key) => local.has(key) && !remote.has(key)));
     const baseline = state.baseline && new Set(state.baseline);
     const target = new Set();
     for (const key of new Set([...(baseline || []), ...local, ...remote])) {
@@ -38,20 +39,22 @@ export function createTraktFavorites({ db, trakt, favorites, onUpdated = () => {
       const previousRemote = new Set(state.pending.remote);
       remote.forEach((key) => { if (!previousRemote.has(key) && !state.pending.target.includes(key)) target.add(key); });
     }
+    unmatched.forEach((key) => target.add(key));
     const stillEnabled = async () => stamp === generation && (await kvGet(db, KEY, null))?.account === state.account;
     if (!(await stillEnabled()) || stamp !== generation) return;
     await kvSet(db, KEY, { ...state, pending: { local: Array.from(local), remote: Array.from(remote), target: Array.from(target) } });
     for (const remove of [false, true]) {
-      const keys = Array.from(remove ? remote : target).filter((key) => !(remove ? target : remote).has(key));
+      const keys = Array.from(remove ? remote : target).filter((key) => !(remove ? target : remote).has(key) && !unmatched.has(key));
       for (let i = 0; i < keys.length; i += 100) {
         if (!(await stillEnabled())) return;
-        await trakt.updateWatchlist(keys.slice(i, i + 100), remove);
+        const missing = await trakt.updateWatchlist(keys.slice(i, i + 100), remove);
+        if (!remove) (missing || []).forEach((key) => unmatched.add(key));
       }
     }
     if (!(await stillEnabled())) return;
     await favorites.applyWatchlist(local, target);
     if (!(await stillEnabled()) || stamp !== generation) return;
-    await kvSet(db, KEY, { account: state.account, baseline: Array.from(target) });
+    await kvSet(db, KEY, { account: state.account, baseline: Array.from(target), unmatched: Array.from(unmatched) });
     onUpdated();
   }
 

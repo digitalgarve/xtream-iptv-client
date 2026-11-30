@@ -680,7 +680,7 @@ describe('watchlist', () => {
     expect(client.removeWatchlist).toHaveBeenCalledTimes(1);
     await expect(svc.updateWatchlist(['live:t1'])).rejects.toThrow('Invalid');
     client.addWatchlist.mockResolvedValue({ ok: true, data: { not_found: { movies: [{ ids: { tmdb: 9 } }] } } });
-    await expect(svc.updateWatchlist(['movie:t9'])).rejects.toThrow('update failed');
+    expect(await svc.updateWatchlist(['movie:t9', 'movie:t1'])).toEqual(['movie:t9']);
     await svc.disconnect();
     expect(await kvGet(db, 'trakt.favoritesSync', null)).toBeNull();
     expect(await svc.watchlist()).toBeNull();

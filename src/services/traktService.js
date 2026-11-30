@@ -472,7 +472,12 @@ export function createTraktService({ db, client, now = Date.now, wait = sleep })
       }
       const res = await post(() => remove ? client.removeWatchlist(access, payload) : client.addWatchlist(access, payload));
       const missing = res && res.data && res.data.not_found;
-      if (!res || !res.ok || !res.data || (missing && Object.values(missing).some((items) => !Array.isArray(items) || items.length))) throw new Error('Trakt watchlist update failed');
+      if (!res || !res.ok || !res.data || (missing && Object.values(missing).some((items) => !Array.isArray(items)))) throw new Error('Trakt watchlist update failed');
+      const unmatched = notFoundIds(res.data);
+      return keys.filter((key) => {
+        const [type, id] = key.split(':t');
+        return unmatched[type === 'movie' ? 'movies' : 'shows'].has(Number(id));
+      });
     },
     /** Personalised recommendations as ranked lists [{ type, items: [{ id (tmdb), popularity }] }]. */
     async recommendations() {

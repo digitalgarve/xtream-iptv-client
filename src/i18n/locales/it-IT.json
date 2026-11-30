@@ -453,5 +453,7 @@
   "livePreview.help": "OK: schermo intero · Tieni premuto OK: dettagli",
   "epg.noData": "Nessuna informazione sul programma",
   "epg.byCategory": "EPG per categoria",
-  "livePreview.unavailable": "Anteprima non disponibile per questo canale"
+  "livePreview.unavailable": "Anteprima non disponibile per questo canale",
+  "settings.traktFavorites": "Sincronizza preferiti con la watchlist Trakt",
+  "settings.traktFavoritesConfirm": "La prima sincronizzazione unisce i preferiti e la watchlist Trakt. In seguito, aggiunte e rimozioni di film e serie vengono sincronizzate in entrambe le direzioni, anche quando Trakt rimuove i titoli visti. Categorie, generi e canali restano locali. Disattivando la sincronizzazione entrambe le liste vengono mantenute. Attivare per questo profilo?"
 }

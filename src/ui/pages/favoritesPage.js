@@ -17,6 +17,7 @@ export function createFavoritesPage(ctx) {
       else ctx.openEntry(entry, { section: 'favorites' });
     },
     async load() {
+      if (ctx.syncFavorites) await ctx.syncFavorites();
       const current = await ctx.active.get();
       if (!current) return null;
       const entries = await visibleFavorites(ctx, current);

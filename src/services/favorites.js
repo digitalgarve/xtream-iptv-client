@@ -15,7 +15,7 @@ export const filterKey = (kind, type, id) => `${kind}:${type}:${id}`;
  * it is the provider's id for its own titles (no TMDB id), which only that provider shows. A provider that does not carry a favourite
  * simply does not show it; nothing is deleted, so it is back when the provider that has it is active again.
  */
-export function createFavoritesService({ db, now = Date.now }) {
+export function createFavoritesService({ db, now = Date.now, onChanged = () => {} }) {
   let cache = null;
 
   async function load() {
@@ -85,6 +85,7 @@ export function createFavoritesService({ db, now = Date.now }) {
       if (index >= 0) all.splice(index, 1);
       else all.push({ providerId: scopeOf(providerId, entryKey), entryKey, type, addedAt: now() });
       await save(all);
+      onChanged();
       return index < 0;
     },
     /** `name` matters for a category (saved by name). */
@@ -123,8 +124,20 @@ export function createFavoritesService({ db, now = Date.now }) {
         }
         moved += 1;
       }
-      if (moved) await save(all);
+      if (moved) { await save(all); onChanged(); }
       return moved;
+    },
+    /** Apply a Trakt snapshot without overwriting favourites edited while the request was running. */
+    async applyWatchlist(before, after) {
+      const all = await load();
+      for (const key of new Set([...before, ...after])) {
+        if (!/^(movie|series):t[1-9]\d*$/.test(key)) continue;
+        const index = all.findIndex((item) => !item.kind && item.entryKey === key);
+        if ((index >= 0) !== before.has(key) || before.has(key) === after.has(key)) continue;
+        if (after.has(key)) all.push({ providerId: '', entryKey: key, type: key.split(':')[0], addedAt: now() });
+        else all.splice(index, 1);
+      }
+      await save(all);
     },
     /** A removed provider takes only its own titles with it: what is shared stays for the other providers. */
     async removeProvider(providerId) {

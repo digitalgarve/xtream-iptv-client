@@ -453,5 +453,7 @@
   "livePreview.help": "OK: Vollbild · Lange OK: Senderdetails",
   "epg.noData": "Keine Programmdaten",
   "epg.byCategory": "EPG nach Kategorie",
-  "livePreview.unavailable": "Vorschau für diesen Sender nicht verfügbar"
+  "livePreview.unavailable": "Vorschau für diesen Sender nicht verfügbar",
+  "settings.traktFavorites": "Favoriten mit Trakt-Merkliste abgleichen",
+  "settings.traktFavoritesConfirm": "Beim ersten Abgleich werden deine Favoriten und die Trakt-Merkliste zusammengeführt. Danach werden hinzugefügte und entfernte Filme und Serien in beide Richtungen übernommen, auch wenn Trakt gesehene Titel aus der Merkliste entfernt. Kategorien, Genres und Sender bleiben lokal. Ausschalten behält beide Listen. Abgleich für dieses Profil aktivieren?"
 }

@@ -67,6 +67,9 @@ export function createTraktClient({ clientId = '', getCredentials = () => ({ cli
      */
     watchedMovies: (token, { page = 1, limit = 250 } = {}) => call(`/sync/watched/movies?page=${page}&limit=${limit}`, { token }),
     watchedShows: (token, { page = 1, limit = 100 } = {}) => call(`/sync/watched/shows?extended=progress&page=${page}&limit=${limit}`, { token }),
+    watchlist: (token, { page = 1, limit = 250 } = {}) => call(`/sync/watchlist?page=${page}&limit=${limit}`, { token }),
+    addWatchlist: (token, body) => call('/sync/watchlist', { method: 'POST', token, body }),
+    removeWatchlist: (token, body) => call('/sync/watchlist/remove', { method: 'POST', token, body }),
     /** Personalised picks for the signed-in user. */
     recommendations: (token, kind) => call(`/recommendations/${kind}?limit=100`, { token }), // the most Trakt gives
     /** tmdb id → trakt ids (slug), needed by the "related" call. */

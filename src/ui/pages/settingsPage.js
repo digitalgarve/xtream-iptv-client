@@ -112,6 +112,34 @@ export function optionRow({ labelKey, key, options, format = String, ctx }) {
 }
 
 
+/** Opt-in applies only to this profile's connected Trakt account. */
+export function traktFavoritesRow(ctx) {
+  const value = createToggle();
+  const row = {
+    el: createListRow({ label: t('settings.traktFavorites'), valueEl: value }).el,
+    async refresh() {
+      const connected = ctx.traktFavorites && ctx.trakt.enabled && await ctx.trakt.isConnected();
+      row.el.style.display = connected ? '' : 'none';
+      setToggle(value, connected && await ctx.traktFavorites.isEnabled());
+    },
+    async activate() {
+      if (!ctx.trakt.enabled || !(await ctx.trakt.isConnected())) return;
+      const enabled = await ctx.traktFavorites.isEnabled();
+      if (!enabled && !(await ctx.dialogs.confirm({ title: t('settings.traktFavorites'), message: t('settings.traktFavoritesConfirm'), confirmLabel: t('common.ok'), cancelLabel: t('setup.cancel') }))) return;
+      try {
+        await ctx.traktFavorites.setEnabled(!enabled);
+        ctx.notices.success(t('notice.saved'), { key: 'setting' });
+      } catch (err) {
+        log.warn('Trakt favourites sync failed', err && err.message);
+        ctx.notices.error(t('error.NETWORK'));
+      }
+      await row.refresh();
+    },
+  };
+  row.el.style.display = 'none';
+  return row;
+}
+
 export function createSettingsPage(ctx) {
   const language = (v) => (v === 'auto' ? t('settings.language.auto') : v === 'de-DE' ? 'Deutsch' : v);
   const seconds = (v) => `${v} s`;
@@ -158,11 +186,13 @@ export function createSettingsPage(ctx) {
     const connected = await login.catch(() => false);
     if (connected) ctx.syncLog.track('trakt', (signal) => ctx.watch.importFromTrakt({ signal })).catch((err) => log.warn('Trakt import failed', err && err.message));
     await traktPanel.refresh();
+    await favoritesSyncRow.refresh();
     if (connected) ctx.focus.focus(ZONE_ID, visibleRows().indexOf(traktSyncRow) + opsPanel.rows.length); // the connect button is gone
   }
 
   async function syncTrakt() {
     await ctx.trakt.flush();
+    if (ctx.traktFavorites) await ctx.traktFavorites.sync();
     ctx.notices.success(t('settings.traktSyncDone', { count: await ctx.syncLog.track('trakt', (signal) => ctx.watch.importFromTrakt({ signal })) }));
     traktPanel.refresh().catch(() => undefined);
   }
@@ -170,10 +200,12 @@ export function createSettingsPage(ctx) {
   async function removeTrakt() {
     const ok = await ctx.dialogs.confirm({ title: t('settings.traktRemove'), message: t('settings.traktRemoveConfirm'), confirmLabel: t('settings.confirmRemove'), cancelLabel: t('setup.cancel') });
     if (!ok) return;
+    if (ctx.traktFavorites) await ctx.traktFavorites.setEnabled(false);
     await ctx.trakt.disconnect();
     await ctx.watch.removeTraktData();
     ctx.notices.success(t('notice.removed'));
     await traktPanel.refresh();
+    await favoritesSyncRow.refresh();
     ctx.focus.focus(ZONE_ID, visibleRows().indexOf(traktConnectRow) + opsPanel.rows.length); // the remove / sync buttons are gone
   }
 
@@ -209,6 +241,7 @@ export function createSettingsPage(ctx) {
   const panel = createSyncPanel(ctx);
   const tmdbPanel = createTmdbPanel(ctx);
   const traktPanel = createTraktPanel(ctx);
+  const favoritesSyncRow = traktFavoritesRow(ctx);
   const devicePanel = createDevicePanel(ctx);
   const opsPanel = createOperationsPanel(ctx);
   let metaBusy = false;
@@ -639,7 +672,7 @@ export function createSettingsPage(ctx) {
     // Profiles right under General.
     ...sectionPages.filter((sub) => sub.id !== 'settings.section.advanced').reduce((out, sub) => out.concat(sub.id === 'settings.section.general' ? [sub, profilesPage] : [sub]), []),
     { id: 'tmdb', icon: 'info', label: 'TMDB', blocks: [tmdbPanel.el, h('div', { class: 'fields' }, tmdbTokenRow.root), h('div', { class: 'list' }, titleSearchRow.el)], rows: [...tmdbRows, tmdbTokenRow, tmdbTokenRow.clearRow, titleSearchRow] },
-    { id: 'trakt', icon: 'user', label: 'Trakt', blocks: [traktPanel.el, h('div', { class: 'fields' }, traktIdRow.root)], rows: [traktConnectRow, traktSyncRow, traktRemoveRow, traktIdRow, traktIdRow.clearRow] },
+    { id: 'trakt', icon: 'user', label: 'Trakt', blocks: [traktPanel.el, h('div', { class: 'list' }, favoritesSyncRow.el), h('div', { class: 'fields' }, traktIdRow.root)], rows: [traktConnectRow, traktSyncRow, traktRemoveRow, favoritesSyncRow, traktIdRow, traktIdRow.clearRow] },
     { id: 'opensubtitles', icon: 'subtitles', label: 'OpenSubtitles', blocks: [h('div', { class: 'fields' }, openSubtitlesRow.root)], rows: [openSubtitlesRow, openSubtitlesRow.clearRow] },
     ...advancedPage,
   ];
@@ -650,7 +683,7 @@ export function createSettingsPage(ctx) {
     return [
       { id: 'own', icon: 'settings', label: t('settings.section.general'), blocks: [h('div', { class: 'list' }, ownRows.map((r) => r.el))], rows: ownRows },
       profilesPage,
-    ].concat(me.kids ? [] : [{ id: 'trakt', icon: 'user', label: 'Trakt', blocks: [traktPanel.el], rows: [traktConnectRow, traktSyncRow, traktRemoveRow] }]);
+    ].concat(me.kids ? [] : [{ id: 'trakt', icon: 'user', label: 'Trakt', blocks: [traktPanel.el, h('div', { class: 'list' }, favoritesSyncRow.el)], rows: [traktConnectRow, traktSyncRow, traktRemoveRow, favoritesSyncRow] }]);
   };
   const subpages = isAdmin ? fullPages : limitedPages();
   let current = 0; // the sub-page on screen

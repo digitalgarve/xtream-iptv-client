@@ -6,7 +6,7 @@ import { createCarouselPage } from './templates.js';
 
 /** Titles, categories and genres the user marked with the heart, one carousel per type (categories and genres first). */
 export function createFavoritesPage(ctx) {
-  return createCarouselPage(ctx, {
+  const page = createCarouselPage(ctx, {
     className: 'favorites',
     loadingText: t('player.loading'),
     hideFavorite: true, // everything here is a favourite: the heart would say nothing
@@ -24,4 +24,11 @@ export function createFavoritesPage(ctx) {
     },
     onError: (err) => log.warn('Favorites failed', err && err.message) || '',
   });
+  return {
+    ...page,
+    async mount() {
+      await page.mount();
+      if (ctx.syncFavorites) ctx.syncFavorites().then(() => page.refresh()).catch((err) => log.warn('Favorites refresh failed', err && err.message));
+    },
+  };
 }

@@ -147,11 +147,13 @@ title across categories and providers, so favorites, collections and pins follow
 2. Open *Profile → Settings → API* ([direct link](https://www.themoviedb.org/settings/api)) and request an API key (type *Developer*; a short description of a personal use is fine).
 3. Copy the **API Read Access Token** (v4, the long one) or the 32-character **API Key** (v3) into *Settings → TMDB*.
 
-### Trakt: watch history and progress on every device
+### Trakt: watch history, progress and optional favorites sync
 
 What you watch is saved on your Trakt account and read back: *watched* marks and *continue watching* follow you between the TV, the
 PC and the phone (and any other app that uses Trakt), and suggestions can be based on your history. *Settings → Trakt* shows how many
 titles are aligned.
+
+Favorites remain local and available without Trakt. After connecting, optionally enable **Settings → Trakt → Sync favorites with Trakt watchlist** for the current profile. The first sync merges both lists; later movie/show additions and removals sync both ways, including removals Trakt makes after watching. Only titles with a TMDB ID participate; categories, genres, channels and provider-only titles stay local. Imported titles appear under **Favorites** when available in the active catalog. Sync runs at startup, when opening Favorites, after local changes and every 15 minutes while the app is open. Turning sync off or disconnecting keeps the local favorites; reconnecting requires opting in again.
 
 1. Create a free account on [trakt.tv](https://trakt.tv).
 2. Open [Trakt My Apps](https://developer.trakt.tv/apps), link your GitHub account and create a **Development** app for personal use. Set `urn:ietf:wg:oauth:2.0:oob` as its *Redirect URI* (also used by this player when refreshing tokens).

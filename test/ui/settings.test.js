@@ -62,3 +62,31 @@ test('text row: its x is a row at its right; OK on it empties the field and save
   expect(ctx.apiKeys.set).toHaveBeenCalledWith({ tmdbKey: '' });
   row.root.remove();
 });
+
+test('Trakt favorites sync needs a connection and explicit opt-in; disabling does not prompt', async () => {
+  const { traktFavoritesRow } = require('../../src/ui/pages/settingsPage.js');
+  let enabled = false;
+  let connected = false;
+  const ctx = {
+    trakt: { enabled: true, isConnected: async () => connected },
+    traktFavorites: { isEnabled: async () => enabled, setEnabled: jest.fn(async (next) => { enabled = next; }) },
+    dialogs: { confirm: jest.fn(async () => false) },
+    notices: { success: jest.fn(), error: jest.fn() },
+  };
+  const row = traktFavoritesRow(ctx);
+  await row.refresh();
+  expect(row.el.style.display).toBe('none');
+  await row.activate();
+  expect(ctx.dialogs.confirm).not.toHaveBeenCalled();
+  connected = true;
+  await row.refresh();
+  expect(row.el.style.display).toBe('');
+  await row.activate();
+  expect(ctx.traktFavorites.setEnabled).not.toHaveBeenCalled();
+  ctx.dialogs.confirm.mockResolvedValue(true);
+  await row.activate();
+  expect(ctx.traktFavorites.setEnabled).toHaveBeenLastCalledWith(true);
+  await row.activate();
+  expect(ctx.traktFavorites.setEnabled).toHaveBeenLastCalledWith(false);
+  expect(ctx.dialogs.confirm).toHaveBeenCalledTimes(2);
+});

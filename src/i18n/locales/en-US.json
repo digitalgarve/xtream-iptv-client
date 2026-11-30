@@ -453,5 +453,7 @@
   "livePreview.help": "OK: full screen · Hold OK: channel details",
   "epg.noData": "No programme information",
   "epg.byCategory": "EPG by category",
-  "livePreview.unavailable": "Preview unavailable for this channel"
+  "livePreview.unavailable": "Preview unavailable for this channel",
+  "settings.traktFavorites": "Sync favorites with Trakt watchlist",
+  "settings.traktFavoritesConfirm": "The first sync merges your favorites and Trakt watchlist. Afterwards, movie and show additions and removals sync both ways, including titles Trakt removes after watching. Categories, genres and channels stay local. Turning sync off keeps both lists. Enable sync for this profile?"
 }

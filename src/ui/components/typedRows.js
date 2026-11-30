@@ -37,7 +37,10 @@ export function createTypedRows(ctx, { prefix, onOpen, limit = 500, hideFavorite
 
   return {
     el,
-    set(entries) {
+    set(entries, { preserveFocus = false } = {}) {
+      const saved = preserveFocus && savedRowFocus(ctx.focus, carousels.map((c) => c.zone.id));
+      const oldRow = saved && carousels.find((c) => c.zone.id === saved.id);
+      const key = oldRow && oldRow.items[saved.index] && oldRow.items[saved.index].entry.key;
       clear();
       carousels = groupByType(entries, limit).map((group, index) => {
         const carousel = createCarousel({
@@ -66,6 +69,13 @@ export function createTypedRows(ctx, { prefix, onOpen, limit = 500, hideFavorite
         if (i < carousels.length - 1) ctx.focus.link(carousel.zone.id, 'down', carousels[i + 1].zone.id);
         if (ctx.enrich && carousel.type !== 'collection' && carousel.type !== 'programme') ctx.enrich(carousel.items.map((item) => item.entry), carousel.cards, carousel.type, i > 0, { hideFavorite });
       });
+      if (saved) {
+        const row = carousels.find((c) => c.zone.id === saved.id) || carousels[0];
+        if (row) {
+          const index = row.items.findIndex((item) => item.entry.key === key);
+          focusRowAt(ctx.focus, row, index >= 0 ? index : saved.index);
+        } else if (upZone) ctx.focus.focus(upZone, 0);
+      }
       if (linkFromField && ctx.linkSearchDown && carousels.length) ctx.linkSearchDown(carousels[0].zone.id);
     },
     count: () => carousels.length,

@@ -638,3 +638,51 @@ describe('secret-free Trakt authentication', () => {
     expect(await kvGet(db, 'trakt.token')).toEqual(stored);
   });
 });
+
+describe('watchlist', () => {
+  test('client uses authenticated paginated reads and separate add/remove endpoints', async () => {
+    const doFetch = jest.fn(async () => ({ ok: true, status: 200, text: async () => '[]', headers: { get: () => '2' } }));
+    const client = createTraktClient({ clientId: 'ID', doFetch });
+    await client.watchlist('AT', { page: 2 });
+    expect(doFetch).toHaveBeenLastCalledWith('https://api.trakt.tv/sync/watchlist?page=2&limit=250', expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ Authorization: 'Bearer AT' }) }));
+    const body = { movies: [{ ids: { tmdb: 1 } }] };
+    await client.addWatchlist('AT', body);
+    expect(doFetch).toHaveBeenLastCalledWith('https://api.trakt.tv/sync/watchlist', expect.objectContaining({ method: 'POST', body: JSON.stringify(body) }));
+    await client.removeWatchlist('AT', body);
+    expect(doFetch).toHaveBeenLastCalledWith('https://api.trakt.tv/sync/watchlist/remove', expect.objectContaining({ method: 'POST', body: JSON.stringify(body) }));
+  });
+
+  test('reads all pages, deduplicates and ignores seasons/episodes and titles without TMDB IDs', async () => {
+    const db = await appDb();
+    await kvSet(db, 'trakt.token', { accessToken: 'AT', expiresAt: Date.now() + 1e10 });
+    const movie = { type: 'movie', movie: { ids: { tmdb: 1 } } };
+    const client = { watchlist: jest.fn(async (access, { page }) => ({ ok: true, pages: 2, data: page === 1 ? [movie] : [movie, { type: 'show', show: { ids: { tmdb: 2 } } }, { type: 'episode' }, { type: 'movie', movie: { ids: {} } }] })) };
+    const svc = createTraktService({ db, client });
+    expect(await svc.watchlist()).toEqual([{ type: 'movie', id: 1 }, { type: 'series', id: 2 }]);
+    expect(client.watchlist.mock.calls.map((call) => call[1].page)).toEqual([1, 2]);
+    client.watchlist.mockImplementation(async (access, { page }) => page === 1 ? { ok: true, pages: 2, data: [movie] } : { ok: false, status: 503 });
+    await expect(svc.watchlist()).rejects.toThrow();
+    client.watchlist.mockResolvedValue({ ok: true, pages: 1, data: [{}] });
+    await expect(svc.watchlist()).rejects.toThrow('Invalid');
+    client.watchlist.mockResolvedValue({ ok: true, pages: 201, data: [movie] });
+    await expect(svc.watchlist()).rejects.toThrow('pagination limit');
+  });
+
+  test('writes validate title keys, report API failures and disconnect clears opt-in', async () => {
+    const db = await appDb();
+    await kvSet(db, 'trakt.token', { accessToken: 'AT', expiresAt: Date.now() + 1e10 });
+    await kvSet(db, 'trakt.favoritesSync', { account: 'alice', baseline: [] });
+    const client = { addWatchlist: jest.fn(async () => ({ ok: true, data: { added: { movies: 1 }, not_found: {} } })), removeWatchlist: jest.fn(async () => ({ ok: true, data: { deleted: { movies: 1 }, not_found: {} } })) };
+    const svc = createTraktService({ db, client, wait: async () => {} });
+    await svc.updateWatchlist(['movie:t1']);
+    expect(client.addWatchlist).toHaveBeenCalledWith('AT', { movies: [{ ids: { tmdb: 1 } }], shows: [] });
+    await svc.updateWatchlist(['movie:t1'], true);
+    expect(client.removeWatchlist).toHaveBeenCalledTimes(1);
+    await expect(svc.updateWatchlist(['live:t1'])).rejects.toThrow('Invalid');
+    client.addWatchlist.mockResolvedValue({ ok: true, data: { not_found: { movies: [{ ids: { tmdb: 9 } }] } } });
+    expect(await svc.updateWatchlist(['movie:t9', 'movie:t1'])).toEqual(['movie:t9']);
+    await svc.disconnect();
+    expect(await kvGet(db, 'trakt.favoritesSync', null)).toBeNull();
+    expect(await svc.watchlist()).toBeNull();
+  });
+});

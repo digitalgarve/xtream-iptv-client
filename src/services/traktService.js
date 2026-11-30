@@ -247,6 +247,7 @@ export function createTraktService({ db, client, now = Date.now, wait = sleep })
       await kvDelete(db, QUEUE_KEY);
       await kvDelete(db, PROGRESS_KEY);
       await kvDelete(db, ACCOUNT_KEY);
+      await kvDelete(db, 'trakt.favoritesSync');
     },
     /** Username of the connected account (kept after the first lookup), or '' when unknown. */
     async account() {
@@ -438,6 +439,45 @@ export function createTraktService({ db, client, now = Date.now, wait = sleep })
       }
       await sendWaitingProgress();
       return sent;
+    },
+    /** Movie and show watchlist, with every page read before returning it. */
+    async watchlist() {
+      const access = await token();
+      if (!access) return null;
+      const items = await readAllPages(async (page) => {
+        const res = await client.watchlist(access, { page });
+        if (res && res.ok && Array.isArray(res.data) && !res.data.length && res.pages > page) throw new Error('Incomplete Trakt watchlist');
+        if (page === 200 && res && res.data && res.data.length && (!res.pages || res.pages > page)) throw new Error('Trakt watchlist exceeds pagination limit');
+        return res;
+      });
+      if (!items) throw new Error('Trakt watchlist could not be loaded');
+      const titles = new Map();
+      for (const item of items) {
+        if (!item || typeof item !== 'object') throw new Error('Invalid Trakt watchlist item');
+        const type = item.type === 'movie' ? 'movie' : item.type === 'show' ? 'series' : null;
+        if (!['movie', 'show', 'season', 'episode'].includes(item.type) || (type && (!item[item.type] || !item[item.type].ids))) throw new Error('Invalid Trakt watchlist item');
+        const id = type && item[item.type].ids.tmdb;
+        if (Number.isSafeInteger(id) && id > 0) titles.set(`${type}:t${id}`, { type, id });
+      }
+      return Array.from(titles.values());
+    },
+    async updateWatchlist(keys, remove = false) {
+      const access = await token();
+      if (!access) throw new Error('Trakt is not connected');
+      const payload = { movies: [], shows: [] };
+      for (const key of keys) {
+        const match = /^(movie|series):t([1-9]\d*)$/.exec(key);
+        if (!match || !Number.isSafeInteger(Number(match[2]))) throw new Error('Invalid watchlist title');
+        payload[match[1] === 'movie' ? 'movies' : 'shows'].push({ ids: { tmdb: Number(match[2]) } });
+      }
+      const res = await post(() => remove ? client.removeWatchlist(access, payload) : client.addWatchlist(access, payload));
+      const missing = res && res.data && res.data.not_found;
+      if (!res || !res.ok || !res.data || (missing && Object.values(missing).some((items) => !Array.isArray(items)))) throw new Error('Trakt watchlist update failed');
+      const unmatched = notFoundIds(res.data);
+      return keys.filter((key) => {
+        const [type, id] = key.split(':t');
+        return unmatched[type === 'movie' ? 'movies' : 'shows'].has(Number(id));
+      });
     },
     /** Personalised recommendations as ranked lists [{ type, items: [{ id (tmdb), popularity }] }]. */
     async recommendations() {

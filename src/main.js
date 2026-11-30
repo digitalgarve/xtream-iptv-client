@@ -61,6 +61,7 @@ import { createTitleInfo } from './services/titleInfo.js';
 import { createSuggestionsService } from './services/suggestions.js';
 import { createSuggestionsPage } from './ui/pages/suggestionsPage.js';
 import { createFavoritesPage } from './ui/pages/favoritesPage.js';
+import { createTraktFavorites } from './services/traktFavorites.js';
 import { createFavoritesService } from './services/favorites.js';
 import { createCollectionsService } from './services/collections.js';
 import { createNavCounts } from './services/navCounts.js';
@@ -169,7 +170,7 @@ async function boot() {
     enrich: null,
     meta: null,
   };
-  ctx.favorites = createFavoritesService({ db: pdb });
+  ctx.favorites = createFavoritesService({ db: pdb, onChanged: () => { if (ctx.syncFavorites) ctx.syncFavorites(); } });
   ctx.collections = createCollectionsService({ db: pdb });
   // The last known numbers of the entries shown only when they have something (top bar, sidebars): read before the first page.
   ctx.navCounts = createNavCounts({ db: pdb });
@@ -219,6 +220,11 @@ async function boot() {
   const keysReady = ctx.apiKeys.load(); // read while the rest of the start-up is set up; awaited before the first page
   keysReady.catch(() => undefined);
   ctx.trakt = createTraktService({ db: pdb, client: createTraktClient({ getCredentials: () => ({ clientId: ctx.apiKeys.get().traktId }) }) });
+  ctx.traktFavorites = createTraktFavorites({ db: pdb, trakt: ctx.trakt, favorites: ctx.favorites, onUpdated: () => {
+    ctx.pageCache.clear();
+    if (ctx.refreshTopbar) ctx.refreshTopbar();
+  } });
+  ctx.syncFavorites = () => ctx.traktFavorites.sync().catch((err) => log.warn('Trakt favourites sync failed', err && err.message));
   ctx.watch = createWatchState({ store: new WatchStore(pdb), trakt: ctx.trakt });
   ctx.openSubtitles = createOpenSubtitles({ getKey: () => ctx.apiKeys.get().openSubtitlesKey });
   const tmdb = createTmdbService({ db, client: createTmdbClient({ getApiKey: () => ctx.apiKeys.get().tmdbKey }), getLanguage: () => i18n.getLocale(), onActivity: (count) => ctx.genres && ctx.genres.hold('ui', count > 0) });
@@ -690,10 +696,10 @@ async function boot() {
   log.info('Xtream IPTV started');
   // History and progress that could not be sent last time, then what was watched only here.
   queue.add({ name: 'share-keys', priority: Priority.METADATA, run: () => ctx.shareKeys().catch(() => undefined) });
-  queue.add({ name: 'trakt', priority: Priority.TRAKT, run: () => ctx.trakt.flush().then(() => ctx.watch.syncIfChanged()).catch(() => undefined) });
+  queue.add({ name: 'trakt', priority: Priority.TRAKT, run: () => ctx.trakt.flush().then(() => ctx.watch.syncIfChanged()).catch(() => undefined).then(() => ctx.syncFavorites()) });
   // Trakt stays aligned while the app is open: one small check every 15 minutes, a full read only if the account changed.
   // The changes still waiting for Trakt (an error that may go through later: 429, 5xx, no network) go out at every check too.
-  setInterval(() => queue.add({ name: 'trakt', priority: Priority.TRAKT, run: () => ctx.trakt.flush().then(() => ctx.watch.syncIfChanged()).catch(() => undefined) }), 15 * 60 * 1000);
+  setInterval(() => queue.add({ name: 'trakt', priority: Priority.TRAKT, run: () => ctx.trakt.flush().then(() => ctx.watch.syncIfChanged()).catch(() => undefined).then(() => ctx.syncFavorites()) }), 15 * 60 * 1000);
   const [hasProvider] = await Promise.all([providers.getActive(), keysReady, navCountsReady]);
   // Scheduled viewing outside the app: the system's alerts (notifications, or an alarm that starts the app on a Samsung TV), set while the
   // app is hidden or closed; opening one opens the channel (once the first page is up). Permissions: asked when a programme is scheduled.

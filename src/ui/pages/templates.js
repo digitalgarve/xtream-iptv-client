@@ -52,11 +52,13 @@ export function createCarouselPage(ctx, { className, loadingText, load, onError 
   let restored = null;
   let onBar = false;
 
-  async function fill() {
+  async function fill(refresh = false) {
+    if (destroyed) return;
     const result = await load();
     if (destroyed || !result) return;
-    rows.set(result.entries);
+    rows.set(result.entries, { preserveFocus: refresh });
     status.textContent = result.status || '';
+    if (refresh) return;
     if (onBar) onBar = false;
     else if (restored) rows.focusSaved(restored);
     else rows.focusFirst();
@@ -66,11 +68,12 @@ export function createCarouselPage(ctx, { className, loadingText, load, onError 
   return {
     el: h('section', { class: `page ${className}` }, status, rows.el),
     mount() {
-      fill().catch((err) => {
+      return fill().catch((err) => {
         const text = onError(err);
         if (!destroyed && text) status.textContent = text;
       });
     },
+    refresh: () => fill(true),
     destroy() {
       destroyed = true;
       rows.destroy();

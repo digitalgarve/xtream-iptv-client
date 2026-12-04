@@ -1,3 +1,4 @@
+import { memberOrder } from './catalogOrder.js';
 import { kvGet, kvSet, kvDelete } from '../db/kv.js';
 import { normalizeTitle, makeSearchKey } from './titleNormalizer.js';
 
@@ -300,6 +301,7 @@ export function buildChannelGroups(items, { excludedCategories = new Set(), term
       year: null,
       rating: null,
       added: Math.max(...members.map((m) => m.item.added)),
+      ...memberOrder(members),
       defaultId: best.item.id,
       memberIds: members.map((m) => m.item.id),
       members: members.map((m) => ({ id: m.item.id, ext: '', categoryId: m.item.categoryId, name: m.item.name, icon: m.item.icon, entryKey: `live:i${m.item.id}` })),

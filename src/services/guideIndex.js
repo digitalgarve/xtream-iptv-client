@@ -1,5 +1,5 @@
 import { dbGet, dbPut, requestToPromise } from '../core/idb.js';
-import { isHidden } from './catalogQuery.js';
+import { isHidden, liveSequence } from './catalogQuery.js';
 
 /**
  * The rows of the programme guide as a small list kept in `meta`: `[key, epgChannelId]` of the Live TV groups (one per channel in several
@@ -24,7 +24,7 @@ export function writeGuideIndex(db, rows) {
 }
 
 /** `[{ key, epgChannelId }]`; a catalog stored before the index existed builds it once (and saves it). */
-export async function readGuideIndex(db) {
+export async function readGuideIndex(db, sort = null) {
   const stored = await dbGet(db, 'meta', GUIDE_INDEX_KEY);
   let rows = stored && stored.rows;
   if (!rows) {
@@ -32,6 +32,10 @@ export async function readGuideIndex(db) {
     const groups = await requestToPromise(db.transaction('groups', 'readonly').objectStore('groups').getAll());
     rows = buildGuideIndex(entries, groups);
     await writeGuideIndex(db, rows).catch(() => undefined);
+  }
+  if (sort) {
+    const positions = new Map((await liveSequence(db, sort)).map((key, index) => [key, index]));
+    rows = rows.slice().sort((a, b) => (positions.get(a[0]) ?? Infinity) - (positions.get(b[0]) ?? Infinity));
   }
   return rows.filter(([key]) => !isHidden(key)).map(([key, epgChannelId]) => ({ key, epgChannelId })); // a kids profile: no adult rows
 }

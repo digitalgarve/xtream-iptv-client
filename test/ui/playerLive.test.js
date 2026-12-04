@@ -13,13 +13,13 @@ async function setup() {
   const db = await openProviderDb(`player-live-${(counter += 1)}`);
   const row = (entryKey, added) => ({ key: `${entryKey}|${LIVE_ALL}`, entryKey, type: 'live', categoryId: LIVE_ALL, added });
   await dbPutMany(db, 'entries', [
-    { key: 'live:i1', type: 'live', name: 'Sky Uno', defaultId: 1, networkKey: 'live:nSky', epgChannelId: 'c1' },
-    { key: 'live:i3', type: 'live', name: 'Sky Due', defaultId: 3, networkKey: 'live:nSky' },
-    { key: 'live:i2', type: 'live', name: 'Cielo', defaultId: 2 },
+    { key: 'live:i1', type: 'live', name: 'Sky Uno', defaultId: 1, added: 30, providerOrder: 2, categoryIds: ['sports'], networkKey: 'live:nSky', epgChannelId: 'c1' },
+    { key: 'live:i3', type: 'live', name: 'Sky Due', defaultId: 3, added: 25, providerOrder: 1, categoryIds: ['other'], networkKey: 'live:nSky' },
+    { key: 'live:i2', type: 'live', name: 'Cielo', defaultId: 2, added: 10, providerOrder: 0, categoryIds: ['sports'] },
   ]);
   await dbPutMany(db, 'groups', [
-    { key: 'live:nSky', type: 'live', name: 'Sky', memberKeys: ['live:i1', 'live:i3'] },
-    { key: 'live:gRai', type: 'live', name: 'Rai 1', isGroup: true, defaultId: 11, members: [{ id: 11, name: 'Rai 1 HD' }, { id: 12, name: 'Rai 1 SD' }] },
+    { key: 'live:nSky', type: 'live', name: 'Sky', isNetwork: true, memberKeys: ['live:i1', 'live:i3'] },
+    { key: 'live:gRai', type: 'live', name: 'Rai 1', isGroup: true, added: 20, defaultId: 11, members: [{ id: 11, name: 'Rai 1 HD' }, { id: 12, name: 'Rai 1 SD' }] },
   ]);
   await dbPutMany(db, 'entry_cat', [row('live:nSky', 30), row('live:gRai', 20), row('live:i2', 10)]);
   const engine = { available: () => true, start: jest.fn((url, opts) => (engine.handlers = opts.handlers)), play: jest.fn(), pause: jest.fn(), seekTo: jest.fn(), stop: jest.fn(), getTime: () => 0, getDuration: () => 0 };
@@ -373,5 +373,61 @@ test('CH+/CH− stays inside the selected category and reports the new list posi
     await wait();
     expect(engine.start).toHaveBeenLastCalledWith('http://h/live/1', expect.any(Object));
     expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ key: 'live:i1' }), { categoryId: 'sports', offset: 0 });
+  } finally { player.destroy(); }
+});
+
+test.each(['alphabetical', 'provider'])('CH+ follows the selected %s order inside a category', async (sort) => {
+  const { page, ctx, engine } = await setup();
+  page.destroy();
+  ctx.settings.get = async () => ({ bufferSeconds: 5, liveChannelSort: sort });
+  const player = createPlayerPage(ctx, {
+    type: 'live', entryKey: 'live:i2', title: 'Cielo',
+    playlist: [{ id: 2, ext: '', title: '' }], live: { categoryId: 'sports', offset: 0 },
+  });
+  player.mount();
+  try {
+    await wait();
+    player.onAction(Action.CHANNEL_UP);
+    await wait();
+    expect(engine.start).toHaveBeenLastCalledWith('http://h/live/1', expect.any(Object));
+    player.onAction(Action.CHANNEL_DOWN);
+    await wait();
+    expect(engine.start).toHaveBeenLastCalledWith('http://h/live/2', expect.any(Object));
+  } finally { player.destroy(); }
+});
+
+test('only successful playback records a live channel, once per load and with no VOD progress', async () => {
+  const { page, ctx, engine } = await setup();
+  ctx.watch = { save: jest.fn(async () => ({})), all: async () => [] };
+  try {
+    expect(ctx.watch.save).not.toHaveBeenCalled();
+    engine.handlers.onPrepared();
+    engine.handlers.onBufferingDone();
+    await wait();
+    expect(ctx.watch.save).toHaveBeenCalledTimes(1);
+    expect(ctx.watch.save).toHaveBeenCalledWith(expect.objectContaining({
+      key: 'p:live:i1', entryKey: 'live:i1', providerId: 'p', type: 'live', position: 0, duration: 0,
+    }));
+    engine.handlers.onBufferingDone();
+    await wait();
+    expect(ctx.watch.save).toHaveBeenCalledTimes(1);
+  } finally { page.destroy(); }
+});
+
+test('CH+ uses the list history snapshot even after playback updates the history', async () => {
+  const { page, ctx, engine } = await setup();
+  page.destroy();
+  ctx.watch = { all: async () => [{ entryKey: 'live:i1', type: 'live', providerId: 'p', updatedAt: 999 }], save: jest.fn(async () => ({})) };
+  const player = createPlayerPage(ctx, {
+    type: 'live', entryKey: 'live:i2', title: 'Cielo', playlist: [{ id: 2, ext: '', title: '' }],
+    live: { categoryId: 'sports', offset: 0, recentKeys: ['live:i2'] },
+  });
+  player.mount();
+  try {
+    await wait();
+    engine.handlers.onPrepared(); engine.handlers.onBufferingDone();
+    player.onAction(Action.CHANNEL_UP);
+    await wait();
+    expect(engine.start).toHaveBeenLastCalledWith('http://h/live/1', expect.any(Object));
   } finally { player.destroy(); }
 });

@@ -1,3 +1,4 @@
+import { memberOrder } from './catalogOrder.js';
 import { MediaType } from './mediaType.js';
 import { mergeGenres } from './genres.js';
 import { normalizeTitle, normalizeChannelName, makeSearchKey, versionTags } from './titleNormalizer.js';
@@ -49,6 +50,7 @@ export function buildEntries(type, items, { excludedCategories = new Set(), clea
       year: members.map((m) => m.norm.year || m.item.year).find(Boolean) || null,
       rating: base.item.rating || (ratings.length ? Math.max(...ratings) : null),
       added: Math.max(...members.map((m) => m.item.added)),
+      ...memberOrder(members),
       defaultId: base.item.id,
       memberIds: members.map((m) => m.item.id),
       // `tags`: what each version is, from its own name (HD, FHD, ITA, CAM...): the label of the version (streamLabel).

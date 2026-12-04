@@ -12,8 +12,9 @@ import { ASPECT_MODES } from '../../services/playerEngines.js';
 import { resolveAudioSelection } from '../../services/audioSelection.js';
 import { youtubeStreamUrl } from '../../services/trailer.js';
 import { formatClockTime } from '../../core/clock.js';
+import { recentChannelKeys } from '../../services/recentChannels.js';
 import { watchKey, shouldResume } from '../../services/watchStore.js';
-import { pageEntries, getEntry, liveSequence, neighborKey } from '../../services/catalogQuery.js';
+import { getEntry, liveSequence, neighborKey, LIVE_ALL } from '../../services/catalogQuery.js';
 import { streamLabel, sourceNames } from '../streamLabel.js';
 import { portableKeyFor } from '../../services/shareKeys.js';
 import { createPlayerSubtitles } from './player/subtitles.js';
@@ -80,6 +81,8 @@ export function createPlayerPage(ctx, params) {
   let liveEntry = null; // the channel / group playing (live)
   let liveProgramme = null; // the programme on, from the guide (live)
   let programmeTimer = null;
+  let recentKeys = params.live && params.live.recentKeys ? Promise.resolve(params.live.recentKeys) : null;
+  let categorySequence = null;
   let sequence = null; // Promise of the keys previous / next channel walk
   const neighborNames = new Map(); // key → name, for the tooltip of previous / next
   let creditsOffset = null; // series: the end credits start this many seconds before the end (set by the user), otherwise null
@@ -579,6 +582,11 @@ export function createPlayerPage(ctx, params) {
     }
     if (state.status === 'playing' && appliedFor !== loadToken) {
       appliedFor = loadToken;
+      if (isLive && ctx.watch && ctx.watch.save && providerId) {
+        const entryKey = `live:i${current().id}`;
+        ctx.watch.save({ key: watchKey(providerId, entryKey), providerId, entryKey, type: 'live', title, icon: params.icon || '', position: 0, duration: 0 })
+          .catch((err) => log.warn('Saving channel history failed', err && err.message));
+      }
       if (engine.setAspect && aspect !== 'fit') engine.setAspect(aspect);
       trackCheckUntil = Date.now() + TRACK_CHECK_FOR_MS;
       checkTracks();
@@ -670,6 +678,7 @@ export function createPlayerPage(ctx, params) {
       const { client, provider } = await ctx.active.get();
       let startAt = 0;
       providerId = provider.id;
+      if (isLive && !recentKeys) recentKeys = recentChannelKeys(ctx.watch, providerId).catch(() => []);
       if (!isLive) {
         const record = await ctx.watch.get(watchKey(providerId, params.entryKey, episodeKey()));
         if (record && !params.restart && shouldResume(record.position, record.duration)) startAt = record.position;
@@ -783,7 +792,10 @@ export function createPlayerPage(ctx, params) {
   /** The key `delta` channels away in "show all" (the list is read once per player). */
   async function neighbor(delta) {
     if (!liveEntry) return null;
-    if (!sequence) sequence = ctx.active.get().then(({ db }) => liveSequence(db)).catch(() => []);
+    if (!sequence) sequence = Promise.all([ctx.active.get(), ctx.settings.get()]).then(async ([{ db, provider }, prefs]) => {
+      if (!recentKeys) recentKeys = recentChannelKeys(ctx.watch, provider.id).catch(() => []);
+      return liveSequence(db, prefs.liveChannelSort || 'newest', null, await recentKeys);
+    }).catch(() => []);
     return neighborKey(await sequence, liveEntry.key, delta, liveEntry.groupKey || null);
   }
 
@@ -834,8 +846,9 @@ export function createPlayerPage(ctx, params) {
       return;
     }
     const { db } = await ctx.active.get();
-    const page = await pageEntries(db, { type: 'live', categoryId: live.categoryId, offset: Math.max(0, live.offset + delta), limit: 1 });
-    const entry = page.entries[0];
+    if (!categorySequence) categorySequence = ctx.settings.get().then(async (prefs) => liveSequence(db, prefs.liveChannelSort || 'newest', live.categoryId === LIVE_ALL ? null : live.categoryId, await recentKeys || []));
+    const key = (await categorySequence)[Math.max(0, live.offset + delta)];
+    const entry = key ? await getEntry(db, key) : null;
     if (!entry || destroyed) return;
     live.offset = Math.max(0, live.offset + delta);
     if (blockedForKids(entry)) {

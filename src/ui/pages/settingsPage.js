@@ -1,3 +1,4 @@
+import { SORT_OPTIONS } from '../../services/catalogOrder.js';
 import { createCodePrompt } from '../components/codePrompt.js';
 import { focusOnBar } from '../rowFocus.js';
 import { resetApp } from '../../services/resetApp.js';
@@ -555,7 +556,10 @@ export function createSettingsPage(ctx) {
     {
       // Channels: their grouping by quality, the words removed from their names to compare them, the custom guide.
       titleKey: 'settings.section.live',
-      parts: [{ list: [liveGrouping] }, { fields: [patternsRow, patternsClearRow] }, { fields: [epgRow, epgClearRow] }],
+      parts: [{ list: [
+        ...['liveChannelSort', 'liveCategorySort'].map((key) => optionRow({ ctx, labelKey: `settings.${key}`, key, options: SORT_OPTIONS, format: (value) => t(`settings.sort.${value}`) })),
+        liveGrouping,
+      ] }, { fields: [patternsRow, patternsClearRow] }, { fields: [epgRow, epgClearRow] }],
     },
     {
       // Networks: on / off, then how similar names must be; the toggle for the numbers sits right under the maximum difference.

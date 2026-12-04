@@ -455,5 +455,10 @@
   "epg.byCategory": "EPG by category",
   "livePreview.unavailable": "Preview unavailable for this channel",
   "settings.traktFavorites": "Sync favorites with Trakt watchlist",
-  "settings.traktFavoritesConfirm": "The first sync merges your favorites and Trakt watchlist. Afterwards, movie and show additions and removals sync both ways, including titles Trakt removes after watching. Categories, genres and channels stay local. Turning sync off keeps both lists. Enable sync for this profile?"
+  "settings.traktFavoritesConfirm": "The first sync merges your favorites and Trakt watchlist. Afterwards, movie and show additions and removals sync both ways, including titles Trakt removes after watching. Categories, genres and channels stay local. Turning sync off keeps both lists. Enable sync for this profile?",
+  "settings.liveChannelSort": "Channel order",
+  "settings.liveCategorySort": "Category order (newest: by channel additions)",
+  "settings.sort.alphabetical": "Alphabetical",
+  "settings.sort.newest": "Newest",
+  "settings.sort.provider": "Unchanged (provider order)"
 }

@@ -455,5 +455,10 @@
   "epg.byCategory": "EPG nach Kategorie",
   "livePreview.unavailable": "Vorschau für diesen Sender nicht verfügbar",
   "settings.traktFavorites": "Favoriten mit Trakt-Merkliste abgleichen",
-  "settings.traktFavoritesConfirm": "Beim ersten Abgleich werden deine Favoriten und die Trakt-Merkliste zusammengeführt. Danach werden hinzugefügte und entfernte Filme und Serien in beide Richtungen übernommen, auch wenn Trakt gesehene Titel aus der Merkliste entfernt. Kategorien, Genres und Sender bleiben lokal. Ausschalten behält beide Listen. Abgleich für dieses Profil aktivieren?"
+  "settings.traktFavoritesConfirm": "Beim ersten Abgleich werden deine Favoriten und die Trakt-Merkliste zusammengeführt. Danach werden hinzugefügte und entfernte Filme und Serien in beide Richtungen übernommen, auch wenn Trakt gesehene Titel aus der Merkliste entfernt. Kategorien, Genres und Sender bleiben lokal. Ausschalten behält beide Listen. Abgleich für dieses Profil aktivieren?",
+  "settings.liveChannelSort": "Sendersortierung",
+  "settings.liveCategorySort": "Kategoriesortierung (Neueste: nach Senderzugängen)",
+  "settings.sort.alphabetical": "Alphabetisch",
+  "settings.sort.newest": "Neueste",
+  "settings.sort.provider": "Unverändert (Anbieterreihenfolge)"
 }

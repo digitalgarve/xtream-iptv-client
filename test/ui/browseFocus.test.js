@@ -192,19 +192,22 @@ test('large Live category EPG loads a window and restores its row after returnin
   const query = await import('../../src/services/catalogQuery.js');
   const { ctx, db } = await setup('browse-live-category-window');
   await syncType({ db, client: { getCategories: async () => [{ category_id: '1', category_name: 'General' }], getStreams: async () => Array.from({ length: 500 }, (_, i) => film(i + 1, '1')) }, type: 'live' });
-  const read = jest.spyOn(query, 'pageEntries');
+  const read = jest.spyOn(query, 'getEntry');
+  const sequence = jest.spyOn(query, 'liveSequence');
   const page = createBrowsePage(ctx, { type: 'live', section: 'live', filter: { kind: 'epgCategory', id: '1' } }); page.mount();
   try {
     await tick(200);
-    expect(read.mock.calls[0][1]).toMatchObject({ type: 'live', categoryId: '1', offset: 0 });
-    expect(read.mock.calls[0][1].limit).toBeLessThan(100);
+    expect(sequence).toHaveBeenCalledWith(db, 'newest', '1', []);
+    expect(read.mock.calls.length).toBeGreaterThan(0);
+    expect(read.mock.calls.length).toBeLessThan(100);
+    expect(read.mock.calls[0][1]).toBe('live:i500');
     const zone = ctx.focus.zones.get('browseGuide');
     expect(page.el.querySelector('.browse-count').textContent).toBe('500');
     zone.model.navigate('down', 0); zone.model.navigate('down', 0);
     const state = page.saveState();
     expect(state.item).toMatchObject({ kind: 'epgCategory', id: '1' });
     expect(state.guide.row).toBe(2);
-  } finally { page.destroy(); read.mockRestore(); }
+  } finally { page.destroy(); read.mockRestore(); sequence.mockRestore(); }
 });
 
 test('Live without channels keeps show all and displays an empty view', async () => {
@@ -301,4 +304,26 @@ test.each([false, true])('show all exposes uncategorized live channels (provider
     ctx.focus.zones.get('browseGrid').onLongActivate(hasCategories ? 1 : 0);
     expect(ctx.openEntry).toHaveBeenCalledWith(expect.objectContaining({ key: 'live:i10' }), expect.anything());
   } finally { page.destroy(); }
+});
+
+test('Live category puts recent channels first and rereads history when reopened, without stale cached cards', async () => {
+  const { ctx, db } = await setup('browse-recent-live');
+  await syncType({ db, client: {
+    getCategories: async () => [{ category_id: '1', category_name: 'General' }],
+    getStreams: async () => [film(1, '1'), film(2, '1'), film(3, '1')],
+  }, type: 'live', grouping: { enabled: false, networks: { enabled: false } } });
+  let recent = 'live:i1';
+  ctx.watch = { all: async () => [{ type: 'live', providerId: 'p', entryKey: recent, updatedAt: 1 }], recent: async () => [] };
+  ctx.pageCache = new Map();
+  async function titles() {
+    const page = createBrowsePage(ctx, { type: 'live', section: 'live', filter: { kind: 'category', id: '1' } });
+    page.mount();
+    try {
+      await tick(200);
+      return Array.from(page.el.querySelectorAll('.card-title'), (el) => el.textContent);
+    } finally { page.destroy(); }
+  }
+  expect(await titles()).toEqual(['Film 1', 'Film 3', 'Film 2']);
+  recent = 'live:i2';
+  expect(await titles()).toEqual(['Film 2', 'Film 3', 'Film 1']);
 });

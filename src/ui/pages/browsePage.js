@@ -1,3 +1,4 @@
+import { recentChannelKeys } from '../../services/recentChannels.js';
 import { continueWatching } from '../../services/continueWatching.js';
 import { focusOnBar } from '../rowFocus.js';
 import { h } from '../dom.js';
@@ -85,6 +86,9 @@ export function createBrowsePage(ctx, params = {}) {
   let items = []; // sidebar entries
   let catNodes = [];
   let selected = 0; // index into `items` currently shown in the grid
+  let recentKeys = [];
+  let channelSort = 'newest';
+  let categorySort = 'alphabetical';
   let liveKeys = null; // ordered keys only; channel records are read for the requested window
   let list = null; // fully loaded entries for continue / favourites / genre views (read in memory as the grid grows)
   let hasMore = false;
@@ -228,7 +232,7 @@ export function createBrowsePage(ctx, params = {}) {
 
   /** The numbers of the catalog (all, networks, genres, categories): one source at a time, none of them blocks the page. Resolves true when all were read. */
   async function loadCatalogCounts() {
-    await safe(async () => setCount('all:', liveList ? (await liveSequence(db)).length : await countEntries(db, { type, categoryId: allCategory() })));
+    await safe(async () => setCount('all:', liveList ? (await liveSequence(db, channelSort, null, recentKeys)).length : await countEntries(db, { type, categoryId: allCategory() })));
     if (type === 'live') networks.forEach((n) => setCount(`network:${n.key}`, n.memberKeys.length));
     else {
       const genreTotals = await safe(() => ctx.genres.counts(type));
@@ -256,7 +260,7 @@ export function createBrowsePage(ctx, params = {}) {
   }
   let sidebarVersion = null; // read before the sidebar is worked out: a sync meanwhile leaves the saved copy invalid
 
-  const sidebarKey = () => `sidebar:${providerId}:${type}${liveList ? ':list' : ''}:${ctx.profile && ctx.profile.kids ? 'kids' : 'adult'}`;
+  const sidebarKey = () => `sidebar:${providerId}:${type}:${categorySort}${liveList ? ':list' : ''}:${ctx.profile && ctx.profile.kids ? 'kids' : 'adult'}`;
 
   let suggestionsCache = null;
   async function suggestionEntries(fresh = false) {
@@ -422,8 +426,8 @@ export function createBrowsePage(ctx, params = {}) {
 
   /** The next `count` entries of the view (from the in-memory list or the catalog). */
   async function readEntries(item, offset, count) {
-    if (liveList && item.kind === 'all') {
-      if (!liveKeys) liveKeys = liveSequence(db);
+    if (liveList && (item.kind === 'all' || item.kind === 'category')) {
+      if (!liveKeys) liveKeys = liveSequence(db, channelSort, item.kind === 'category' ? item.id : null, recentKeys);
       const keys = await liveKeys;
       return { entries: await byKeys(keys.slice(offset, offset + count)), hasMore: keys.length > offset + count, total: keys.length };
     }
@@ -527,6 +531,10 @@ export function createBrowsePage(ctx, params = {}) {
     if (preview) { preview.stop(); preview.el.style.display = ''; }
     moreJob = null;
     liveKeys = null;
+    if (liveList) {
+      recentKeys = await recentChannelKeys(ctx.watch, providerId).catch(() => []);
+      if (destroyed || token !== loadToken) return;
+    }
     const item = items[selected] || items[0];
     if (!item || item.kind === 'toggle' || item.kind === 'epgCategoriesToggle') { hideGuide(); gridEl.textContent = ''; entries = []; total = 0; count.textContent = '0'; empty.style.display = ''; handOff(); return; }
     if (isGuideView(item.kind)) {
@@ -546,7 +554,7 @@ export function createBrowsePage(ctx, params = {}) {
     }
     // The first cards of a catalog view (all, a category, a genre, a network) are cached; the views the user fills are not.
     const firstCount = wantedCount(0, columns);
-    const cacheKey = ctx.pageCache && CACHED_KINDS.includes(item.kind) ? `view:${liveList ? 'list' : 'grid'}:${providerId}:${type}:${item.kind}:${item.id === undefined ? '' : item.id}:${firstCount}` : null;
+    const cacheKey = !liveList && ctx.pageCache && CACHED_KINDS.includes(item.kind) ? `view:${channelSort}:${liveList ? 'list' : 'grid'}:${providerId}:${type}:${item.kind}:${item.id === undefined ? '' : item.id}:${firstCount}` : null;
     const hit = cacheKey ? ctx.pageCache.get(cacheKey) : null;
     list = null; // the list views read their list again (on the first cards they need past the cached ones)
     const result = hit ? { entries: hit.entries, hasMore: hit.hasMore } : await readEntries(item, 0, firstCount);
@@ -590,8 +598,8 @@ export function createBrowsePage(ctx, params = {}) {
       const t0 = Date.now();
       const from = floorHalfHour(t0) - PAST_MS;
       const withGuide = ctx.epg && ctx.epg.channelsWithGuide ? await ctx.epg.channelsWithGuide(from, from + PAST_MS + SPAN_MS) : new Set();
-      // The row list is a small record written with the catalog: only the entries of the rows on screen are read (see loadRows).
-      const rows = (await readGuideIndex(db)).filter((row) => withGuide.has(row.epgChannelId));
+      // Reorder the saved guide rows with the same channel order as the list.
+      const rows = (await readGuideIndex(db, channelSort)).filter((row) => withGuide.has(row.epgChannelId));
       return applyGuideLayout(rows, await ctx.guideLayout.read(providerId, db));
     })());
 
@@ -638,7 +646,7 @@ export function createBrowsePage(ctx, params = {}) {
       const from = floorHalfHour(Date.now()) - PAST_MS;
       const to = from + PAST_MS + SPAN_MS;
       const keys = new Set(epgGenreKeys.get(key) || []);
-      const candidates = (await readGuideIndex(db)).filter((row) => keys.has(row.key));
+      const candidates = (await readGuideIndex(db, channelSort)).filter((row) => keys.has(row.key));
       const ids = Array.from(new Set(candidates.map((row) => row.epgChannelId)));
       const all = ctx.epg && ctx.epg.programmesBetween ? await ctx.epg.programmesBetween(ids, from, to) : new Map();
       const programmes = new Map();
@@ -668,7 +676,7 @@ export function createBrowsePage(ctx, params = {}) {
         emptyText: t('epg.noData'),
         today: true,
         loadRows: (offset, limit) => readEntries({ kind: 'category', id: categoryId }, offset, limit),
-        onOpen: (entry, row) => ctx.openEntry(entry, { play: true, section: params.section, live: { categoryId, offset: row } }),
+        onOpen: (entry, row) => ctx.openEntry(entry, { play: true, section: params.section, live: { categoryId, offset: row, recentKeys } }),
         countRows: () => countEntries(db, { type: 'live', categoryId }),
         programmes: (ids, from, to) => (ctx.epg && ctx.epg.programmesBetween ? ctx.epg.programmesBetween(ids, from, to) : Promise.resolve(new Map())),
       });
@@ -848,7 +856,7 @@ export function createBrowsePage(ctx, params = {}) {
     onFocus: (i) => {
       if (!cardNodes[i]) return;
       const item = items[selected];
-      if (preview) preview.select(entries[i], timeFormat, item && item.kind === 'category' ? { categoryId: item.id, offset: i } : null);
+      if (preview) preview.select(entries[i], timeFormat, item && (item.kind === 'category' || item.kind === 'all') ? { categoryId: item.kind === 'all' ? allCategory() : item.id, offset: i, recentKeys } : null);
       syncImages(i); // first: a far jump (back to a title, the top) brings its rows into the page before scrolling to it
       cardNodes[i].classList.add('focused');
       ensureVisible(cardNodes[i], { first: i < columns });
@@ -863,7 +871,7 @@ export function createBrowsePage(ctx, params = {}) {
       }
       if (preview && preview.activate(entries[i])) return;
       const item = items[selected];
-      ctx.openEntry(entries[i], { section: params.section, live: { categoryId: item && item.kind === 'all' ? allCategory() : item && item.kind === 'category' ? item.id : null, offset: i } });
+      ctx.openEntry(entries[i], { section: params.section, live: { categoryId: item && item.kind === 'all' ? allCategory() : item && item.kind === 'category' ? item.id : null, offset: i, recentKeys } });
     },
   });
 
@@ -885,6 +893,8 @@ export function createBrowsePage(ctx, params = {}) {
     const prefs = await ctx.settings.get();
     if (destroyed) return;
     timeFormat = prefs.timeFormat || 'auto';
+    channelSort = prefs.liveChannelSort || 'newest';
+    categorySort = type === 'live' ? prefs.liveCategorySort || 'alphabetical' : 'alphabetical';
     liveList = type === 'live'; // Category lists keep the live preview; EPG categories use their own timeline.
     if (liveList) {
       columns = 1;
@@ -895,7 +905,7 @@ export function createBrowsePage(ctx, params = {}) {
         let index;
         if (item && item.kind === 'category' && context && context.categoryId === item.id) index = context.offset;
         else if (item && item.kind === 'all') {
-          if (!liveKeys) liveKeys = liveSequence(db);
+          if (!liveKeys) liveKeys = liveSequence(db, channelSort, null, recentKeys);
           index = (await liveKeys).indexOf(entry.key);
         } else index = (list || entries).findIndex((row) => row.key === entry.key);
         if (destroyed || token !== loadToken || !isCurrent()) return;
@@ -931,7 +941,7 @@ export function createBrowsePage(ctx, params = {}) {
         cachedSidebar.counts.forEach(([key, n]) => counts.set(key, n));
         countsLoading = false;
       }
-    } else categories = (await listCategories(db, type)).filter((c) => !excluded.has(String(c.id))).map((c) => ({ id: c.id, name: c.name }));
+    } else categories = (await listCategories(db, type, { sort: categorySort })).filter((c) => !excluded.has(String(c.id))).map((c) => ({ id: c.id, name: c.name }));
     // Coming back from a title: the same sidebar entry, page and focus as when the page was left.
     const back = restored;
     if (back) {
@@ -968,7 +978,7 @@ export function createBrowsePage(ctx, params = {}) {
 
     // With the guide genres in the sidebar, Networks starts closed (open when a network is what the page opens on).
     if (!back) networksExpanded = !epgGenres.length || Boolean(filter && filter.kind === 'network');
-    if (stale) listCategories(db, type).then((found) => { if (!destroyed) { categories = found.filter((c) => !excluded.has(String(c.id))).map((c) => ({ id: c.id, name: c.name })); rebuildSidebar(); } }).catch(() => undefined);
+    if (stale) listCategories(db, type, { sort: categorySort }).then((found) => { if (!destroyed) { categories = found.filter((c) => !excluded.has(String(c.id))).map((c) => ({ id: c.id, name: c.name })); rebuildSidebar(); } }).catch(() => undefined);
     items = sidebarItems({ type, hidden: userHidden, genres, epgGenres, epgGenresExpanded, categories, pinned: pinnedView(), networks, networksExpanded, expanded, epgCategoriesExpanded, expandedOthers, genresExpanded, genresLoading, scheduled: scheduledCount > 0, labels: labels() });
     selected = indexOfFilter(items, filter);
     renderCategories();

@@ -1,3 +1,4 @@
+import { SORT_OPTIONS } from './catalogOrder.js';
 import { kvGet, kvSet } from '../db/kv.js';
 import { TIME_FORMATS, DATE_FORMATS } from '../core/clock.js';
 import { TEXT_SIZES, DEFAULT_TEXT_SIZE } from '../core/textSize.js';
@@ -24,6 +25,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   timeFormat: 'auto',
   dateFormat: 'auto',
   liveView: 'list',
+  liveChannelSort: 'newest',
+  liveCategorySort: 'alphabetical',
   liveGrouping: true, // Live TV: versions of the same channel shown as one
   liveNetworks: true, // Live TV: the channels of one broadcaster (Rai 1, Rai 2...) gathered in a network
   customEpgUrl: '', // XMLTV guide that replaces the provider's one (http / https); empty = the provider's
@@ -65,6 +68,8 @@ function sanitize(raw) {
     timeFormat: pick(raw.timeFormat, TIME_FORMATS, DEFAULT_SETTINGS.timeFormat),
     dateFormat: pick(raw.dateFormat, DATE_FORMATS, DEFAULT_SETTINGS.dateFormat),
     liveView: pick(raw.liveView, ['list', 'grid'], DEFAULT_SETTINGS.liveView),
+    liveChannelSort: pick(raw.liveChannelSort, SORT_OPTIONS, DEFAULT_SETTINGS.liveChannelSort),
+    liveCategorySort: pick(raw.liveCategorySort, SORT_OPTIONS, DEFAULT_SETTINGS.liveCategorySort),
     liveGrouping: typeof raw.liveGrouping === 'boolean' ? raw.liveGrouping : DEFAULT_SETTINGS.liveGrouping,
     liveNetworks: typeof raw.liveNetworks === 'boolean' ? raw.liveNetworks : DEFAULT_SETTINGS.liveNetworks,
     customEpgUrl: typeof raw.customEpgUrl === 'string' && isEpgUrl(raw.customEpgUrl) ? raw.customEpgUrl.trim() : '',

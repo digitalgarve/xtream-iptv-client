@@ -1,3 +1,4 @@
+import { compareCatalog } from './catalogOrder.js';
 import { requestToPromise } from '../core/idb.js';
 import { isCompositeKey, NETWORK_PREFIX, LIVE_ALL } from './liveGrouping.js';
 import { loadSearchRows, mergeCandidates } from './searchIndex.js';
@@ -25,12 +26,12 @@ export const isHidden = (key) => Boolean(hidden && hidden.has(key));
 export const visibleKeys = (keys) => (hidden ? keys.filter((key) => !hidden.has(key)) : keys);
 const categoryKey = (row) => row.key || `${row.type}:${row.id}`;
 
-/** Categories of one type, alphabetical (locale-aware). */
-export async function listCategories(db, type, { all: everything = false } = {}) {
+/** Categories of one type in the selected order (alphabetical by default). */
+export async function listCategories(db, type, { all: everything = false, sort = 'alphabetical' } = {}) {
   const tx = db.transaction('categories', 'readonly');
   let all = await requestToPromise(tx.objectStore('categories').getAll(IDBKeyRange.bound(`${type}:`, `${type}:￿`)));
   if (hiddenCategories && !everything) all = all.filter((row) => !hiddenCategories.has(categoryKey(row)));
-  return all.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  return all.sort(compareCatalog(sort));
 }
 
 /**
@@ -102,9 +103,29 @@ export function pageEntries(db, { type, categoryId = null, offset = 0, limit = 2
 /**
  * Every channel / group of Live TV in the order of "show all" (networks first, then groups, then channels, newest first in each), each
  * network replaced by its channels and groups in its own order: the sequence the player's previous / next channel buttons walk.
- * Only keys are read (one pass over the index), plus the few network rows.
+ * An explicit sort orders channels and quality groups together; category views keep individual streams.
+ * Without a sort, the legacy sequence reads only keys plus the network rows.
  */
-export async function liveSequence(db) {
+export async function liveSequence(db, sort = null, categoryId = null, recentKeys = []) {
+  if (sort) {
+    const tx = db.transaction(['entries', 'groups'], 'readonly');
+    const [entries, groups] = await Promise.all([
+      requestToPromise(tx.objectStore('entries').index('byTypeAdded').getAll(IDBKeyRange.bound(['live', 0], ['live', MAX_ADDED]))),
+      requestToPromise(tx.objectStore('groups').getAll()),
+    ]);
+    // Provider categories contain individual streams; Show all keeps quality groups, with networks opened up.
+    const rows = categoryId !== null
+      ? entries.filter((row) => (row.categoryIds || []).includes(String(categoryId)))
+      : entries.filter((row) => !row.groupKey).concat(groups.filter((row) => !row.isNetwork));
+    const recent = new Map(recentKeys.map((key, index) => [key, index]));
+    const rank = (row) => Math.min(recent.get(row.key) ?? Infinity, ...(row.memberIds || []).map((id) => recent.get(`live:i${id}`) ?? Infinity));
+    const compare = compareCatalog(sort);
+    return rows.filter((row) => !isHidden(row.key)).sort((a, b) => {
+      const aRank = rank(a);
+      const bRank = rank(b);
+      return aRank === bRank ? compare(a, b) : aRank - bRank;
+    }).map((row) => row.key);
+  }
   const keys = await new Promise((resolve, reject) => {
     const out = [];
     const tx = db.transaction('entry_cat', 'readonly');

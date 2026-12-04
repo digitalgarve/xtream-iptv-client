@@ -276,7 +276,8 @@ export async function rebuildEntries({ db, type, excludedCategories = new Set(),
 function categoryRows(type, categories) {
   return categories
     .filter((c) => c && c.category_id !== undefined && c.category_id !== null)
-    .map((c) => ({
+    .map((c, providerOrder) => ({
+      providerOrder,
       key: `${type}:${c.category_id}`,
       type,
       id: String(c.category_id),
@@ -317,11 +318,14 @@ export async function syncType({
   const fetchMs = now() - downloadStart;
 
   const byKey = new Map();
-  raw.forEach((row) => {
+  raw.forEach((row, providerOrder) => {
     const item = projectItem(type, row);
-    if (item) byKey.set(item.key, item);
+    if (item) byKey.set(item.key, { ...item, providerOrder });
   });
   const projected = Array.from(byKey.values());
+  const categoryAdded = new Map();
+  projected.forEach((item) => categoryAdded.set(item.categoryId, Math.max(categoryAdded.get(item.categoryId) || 0, item.added || 0)));
+  categories.forEach((category) => { category.added = categoryAdded.get(category.id) || 0; });
   byKey.clear(); // the map and the list held every item twice
   const rawCount = raw.length;
   raw.length = 0; // let the big raw list be collected before the heavy writes
@@ -378,6 +382,7 @@ export async function syncType({
     type,
     lastSync: now(),
     genres: true,
+    providerOrder: true,
     itemCount,
     unionItemCount,
     entryCount: entries.length,
@@ -407,7 +412,8 @@ export async function runSync({ db, client, types = SYNC_ORDER, excluded = {}, c
       throwIfAborted(signal);
       const stored = await getSyncMeta(db, type);
       const oldLayout = type === MediaType.LIVE && stored && stored.layout !== LIVE_LAYOUT; // lists of an older layout are downloaded again once
-      if (!force && !oldLayout && !shouldSync(stored, now())) {
+      const oldOrder = type === MediaType.LIVE && stored && !stored.providerOrder;
+      if (!force && !oldLayout && !oldOrder && !shouldSync(stored, now())) {
         // The lists are fresh, but the catalog must be worked out again (another active provider's list changed, or the active ones).
         if (stored && rebuildTypes.includes(type)) {
           await rebuildEntries({ db, type, excludedCategories: excluded[type] || new Set(), cleanTitles, grouping: type === MediaType.LIVE ? grouping : undefined, emit });
